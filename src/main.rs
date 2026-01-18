@@ -1,0 +1,281 @@
+#![cfg_attr(
+    all(not(debug_assertions), target_os = "windows"),
+    windows_subsystem = "windows"
+)]
+
+use libhoptodesk::*;
+#[cfg(feature = "standalone")]
+use {
+    std::{ptr, ffi::CString},
+    winapi::um::{libloaderapi::{GetModuleHandleA, GetModuleFileNameA, FreeLibrary}},
+    crate::ui::get_dll_bytes,
+};
+#[cfg(not(any(target_os = "android", target_os = "ios", feature = "flutter")))]
+use std::{env, fs};
+
+#[cfg(not(any(target_os = "android", target_os = "ios")))]
+use hbb_common::{config::{Config},};
+
+#[cfg(windows)]
+use nt_version;
+
+#[cfg(any(target_os = "android", target_os = "ios", feature = "flutter"))]
+fn main() {
+    if !common::global_init() {
+        return;
+    }
+    common::test_rendezvous_server();
+    /*common::test_nat_type();
+    #[cfg(target_os = "android")]
+    crate::common::check_software_update();*/
+    common::global_clean();
+}
+
+#[cfg(not(any(
+    target_os = "android",
+    target_os = "ios",
+    feature = "cli",
+    feature = "flutter"
+)))]
+fn main() {
+    #[cfg(feature = "standalone")]
+	if !crate::platform::is_installed() {
+		/*
+		let rule_name = "HopToDesk";
+		let exe_path = env::current_exe().expect("Failed to get current executable path");
+		let exe_path_new = env::current_exe().expect("Failed to retrieve current .exe path").to_string_lossy().into_owned();
+		let root_key: HKEY = HKEY_CLASSES_ROOT as HKEY;
+		let cu_key: HKEY = HKEY_CURRENT_USER as HKEY;
+
+		let args: Vec<String> = env::args().collect();
+
+		if args.len() > 1 && args[1] == "--fw" {
+			let exe_path_str = exe_path.to_str().expect("Failed to convert executable path to string");
+			let _ = add_firewall_rule_com(exe_path_str, rule_name);
+			set_registry_string_value(&root_key, "hoptodesk", "URL Protocol", "").unwrap();
+			set_registry_string_value(&root_key, "hoptodesk", "", "URL:hoptodesk Protocol").unwrap();
+			set_registry_string_value(
+				&root_key,
+				"hoptodesk\\shell\\open\\command",
+				"",
+				&format!(r#""{}" "--connect" "%1""#, exe_path_str),
+			).unwrap();	
+			std::process::exit(0);
+		}
+
+		if args.len() > 1 && args[1] == "--ph" {
+			let software_classes_key = format!("Software\\Classes\\{}", rule_name);
+			set_registry_string_value(&cu_key, &software_classes_key, "URL Protocol", "").unwrap();
+			set_registry_string_value(&cu_key, &software_classes_key, "", "URL:hoptodesk Protocol").unwrap();
+			set_registry_string_value(
+				&cu_key,
+				&format!("{}\\shell\\open\\command", software_classes_key),
+				"",
+				&format!(r#""{}" "--connect" "%1""#, exe_path.to_str().expect("Failed to convert executable path to string")),
+			).unwrap();
+			
+			std::process::exit(0);
+		}
+
+		let software_classes_key = format!("Software\\Classes\\{}", rule_name);
+		set_registry_string_value(&cu_key, &software_classes_key, "URL Protocol", "").unwrap();
+		set_registry_string_value(&cu_key, &software_classes_key, "", "URL:hoptodesk Protocol").unwrap();
+		set_registry_string_value(
+			&cu_key,
+			&format!("{}\\shell\\open\\command", software_classes_key),
+			"",
+			&format!(r#""{}" "--connect" "%1""#, exe_path.to_str().expect("Failed to convert executable path to string")),
+		).unwrap();
+
+		
+		let output_str = get_firewall_rule_com(rule_name).unwrap_or_default();
+		
+		if output_str.contains(rule_name) && output_str.contains(&exe_path_new) {
+		    //println!("Firewall rule already exists.");
+		} else {
+		    let _ = crate::platform::windows::run_uac_hide(
+		        exe_path.to_str().expect("Failed to convert executable path to string"), 
+		        "--fw"
+		    );
+		    thread::sleep(Duration::from_secs(1));
+		}*/
+	
+		let dll_bytes = get_dll_bytes();
+		let dll_path = env::temp_dir().join("sciter.dll");
+		
+		let expected_size = if cfg!(target_arch = "x86") {
+			6_036_992
+		} else if cfg!(target_arch = "x86_64") {
+			8_296_448
+		} else {
+			0 // Default size for other architectures, or handle differently
+		};
+
+		let file_size_matches = if let Ok(metadata) = fs::metadata(&dll_path) {
+			metadata.len() == expected_size
+		} else {
+			false
+		};
+
+		if !file_size_matches {
+			fs::write(&dll_path, dll_bytes).expect("Failed to write DLL file");
+		}
+
+	}	
+
+	#[cfg(not(any(target_os = "android", target_os = "ios", feature = "flutter")))]
+    {
+		let exe_path = env::current_exe().expect("Failed to get current executable file name");
+		let exe_file_name = exe_path
+			.file_name()
+			.expect("Failed to extract file name")
+			.to_string_lossy()
+			.to_string();
+
+			if let Some(id_start) = exe_file_name.find('-') {
+				let id_part = &exe_file_name[id_start + 1..];
+				let mut id_end = 0;
+				for (i, c) in id_part.chars().enumerate() {
+					if !(c.is_ascii_lowercase() || c.is_digit(10)) {
+						break;
+					}
+					id_end = i + 1;
+				}
+
+				if id_end == 16 || id_end == 32 {
+					let team_id = &id_part[..id_end];
+					let config_path = Config::path("TeamID.toml");
+					if let Some(parent_dir) = config_path.parent() {
+						if !parent_dir.exists() {
+							fs::create_dir_all(parent_dir)
+								.expect("Failed to create directory for TeamID.toml");
+						}
+					}
+					fs::write(&Config::path("TeamID.toml"), team_id).expect("Failed to write team ID to file");
+				}
+			}
+
+	}
+	
+	
+    if !common::global_init() {
+        return;
+    }
+    #[cfg(all(windows, not(feature = "inline")))]
+    {
+		let is_windows_7: bool;
+		match nt_version::get() {
+			(6, 1, _) => is_windows_7 = true,
+			_ => is_windows_7 = false,
+		}
+	   if is_windows_7 {
+			//println!("Windows 7 detected.");
+		} else {
+			let shellscalingapi = unsafe {
+				match winapi::um::libloaderapi::LoadLibraryA("api-ms-win-shcore-scaling-l1-1-0.dll\0".as_ptr() as *const i8) {
+					hmodule if !hmodule.is_null() => {
+						let address = winapi::um::libloaderapi::GetProcAddress(hmodule, "SetProcessDpiAwareness\0".as_ptr() as *const i8);
+						if !address.is_null() {
+							Some(std::mem::transmute::<_, unsafe extern "system" fn(u32)>(address))
+						} else {
+							None
+						}
+					}
+					_ => None,
+				}
+			};
+
+			if let Some(set_process_dpi_awareness) = shellscalingapi {
+				unsafe {
+					set_process_dpi_awareness(2);
+				}
+			}
+		
+		}
+    }
+    if let Some(args) = crate::core_main::core_main().as_mut() {
+        ui::start(args);
+    }
+	common::global_clean();
+	#[cfg(feature = "standalone")]
+	{
+		let args: Vec<String> = env::args().collect();
+		if !(args.len() > 1 && args[1] == "--import-config") {
+			if !crate::platform::is_installed() {
+				let dll_name_cstring = CString::new("sciter.dll").expect("Failed to create CString");
+
+			
+				unsafe {
+					let h_module = ptr::null_mut();
+					let mut file_name = vec![0u8; 1024];
+					let file_name_len = GetModuleFileNameA(h_module, file_name.as_mut_ptr() as *mut _, file_name.len() as u32);
+					if file_name_len == 0 {
+						panic!("Failed to get module file name");
+					}
+					let dll_name_cstring = dll_name_cstring.clone().into_bytes_with_nul();
+					let dll_handle = GetModuleHandleA(dll_name_cstring.as_ptr() as *const _);
+					if dll_handle.is_null() {
+						panic!("Failed to get handle for DLL");
+					}
+					FreeLibrary(dll_handle);
+					FreeLibrary(dll_handle);
+				}
+				let _ = std::fs::remove_file(env::temp_dir().join("sciter.dll")).ok();
+			}
+		}
+	}
+}
+
+#[cfg(feature = "cli")]
+fn main() {
+    if !common::global_init() {
+        return;
+    }
+    use clap::App;
+    use hbb_common::log;
+    let args = format!(
+        "-p, --port-forward=[PORT-FORWARD-OPTIONS] 'Format: remote-id:local-port:remote-port[:remote-host]'
+        -c, --connect=[REMOTE_ID] 'test only'
+        -k, --key=[KEY] ''
+       -s, --server=[] 'Start server'",
+    );
+    let matches = App::new("hoptodesk")
+        .version(crate::VERSION)
+        .author("HopToDesk<info@hoptodesk.com>")
+        .about("HopToDesk command line tool")
+        .args_from_usage(&args)
+        .get_matches();
+    use hbb_common::{config::LocalConfig, env_logger::*};
+    init_from_env(Env::default().filter_or(DEFAULT_FILTER_ENV, "info"));
+    if let Some(p) = matches.value_of("port-forward") {
+        let options: Vec<String> = p.split(":").map(|x| x.to_owned()).collect();
+        if options.len() < 3 {
+            log::error!("Wrong port-forward options");
+            return;
+        }
+        let mut port = 0;
+        if let Ok(v) = options[1].parse::<i32>() {
+            port = v;
+        } else {
+            log::error!("Wrong local-port");
+            return;
+        }
+        let mut remote_port = 0;
+        if let Ok(v) = options[2].parse::<i32>() {
+            remote_port = v;
+        } else {
+            log::error!("Wrong remote-port");
+            return;
+        }
+        let mut remote_host = "localhost".to_owned();
+        if options.len() > 3 {
+            remote_host = options[3].clone();
+        }
+    } else if let Some(p) = matches.value_of("server") {
+        log::info!("id={}", hbb_common::config::Config::get_id());
+        crate::start_server(true);
+    }
+    common::global_clean();
+}
+
+
